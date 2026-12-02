@@ -35,4 +35,4 @@ Allow: /
 User-agent: Bingbot
 Allow: /
 
-Sitemap: https://insurancethatworksflorida.com/sitemap.xml
+Sitemap: https://www.insurancethatdelivers.com/sitemap.xml

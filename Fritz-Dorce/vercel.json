@@ -4,6 +4,28 @@
   "trailingSlash": false,
   "redirects": [
     {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "insurancethatworksflorida.com"
+        }
+      ],
+      "destination": "https://www.insurancethatdelivers.com/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.insurancethatworksflorida.com"
+        }
+      ],
+      "destination": "https://www.insurancethatdelivers.com/:path*",
+      "permanent": true
+    },
+    {
       "source": "/life-insurance",
       "destination": "/services",
       "permanent": true
