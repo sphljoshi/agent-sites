@@ -14,13 +14,18 @@ os.chdir(D)
 A = json.loads(subprocess.check_output(["node", "-e",
     "eval(require('fs').readFileSync('config.js','utf8').replace('const AGENT','global.AGENT'));console.log(JSON.stringify(AGENT))"]))
 
-SITE = "https://insurancethatworksflorida.com"
-TODAY = "2026-11-17"
+SITE = "https://www.insurancethatdelivers.com"  # live production domain (www is canonical)
+OLD_DOMAINS = ["insurancethatworksflorida.com", "www.insurancethatworksflorida.com"]
+TODAY = "2026-12-02"
+GEO = {"@type": "GeoCoordinates", "latitude": 26.0573, "longitude": -80.2717}  # Cooper City, FL (city centroid)
 NAME, BRAND, TEL = A["name"], A["brand"], "+19544958788"
 AG, PERSON, WEBSITE = f"{SITE}/#agency", f"{SITE}/#fritz", f"{SITE}/#website"
 SAME_AS = ["https://www.facebook.com/share/18YEEStvtj/", "https://www.instagram.com/fritzdorce",
            "https://agents.agencyheight.com/insurance/fritz-dorce"]
 STATES = [{"@type": "State", "name": n} for n in ("Florida", "Georgia", "Texas")]
+LOCAL_AREAS = [{"@type": "City", "name": "Cooper City, FL"},
+               {"@type": "AdministrativeArea", "name": "Broward County, FL"},
+               {"@type": "AdministrativeArea", "name": "South Florida"}]
 KNOWS = ["Life Insurance", "Term Life Insurance", "Whole Life Insurance", "Universal Life Insurance", "Annuities",
          "Disability Insurance", "Homeowners Insurance", "Auto Insurance", "Flood Insurance", "Condo Insurance",
          "Commercial Insurance", "General Liability Insurance", "Workers Compensation", "Business Owners Policy"]
@@ -31,6 +36,35 @@ PAGES = {  # file: (path, priority)
     "contact.html": ("/contact", "0.8"),
 }
 OG_IMG = f"{SITE}/og-image.jpg?v=3"
+
+
+GTM_ID = "GTM-5JZM9HF5"
+GTM_HEAD = f"""<!-- Google Tag Manager -->
+    <script>(function(w,d,s,l,i){{w[l]=w[l]||[];w[l].push({{'gtm.start':
+    new Date().getTime(),event:'gtm.js'}});var f=d.getElementsByTagName(s)[0],
+    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+    }})(window,document,'script','dataLayer','{GTM_ID}');</script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){{dataLayer.push(arguments);}}
+      gtag('js', new Date());
+    </script>
+    <!-- End Google Tag Manager -->"""
+GTM_BODY = f"""<!-- Google Tag Manager (noscript) -->
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id={GTM_ID}"
+    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+    <!-- End Google Tag Manager (noscript) -->"""
+
+
+def add_gtm(s):
+    """Idempotent: GTM right after the viewport meta (top of <head>) + noscript right after <body>."""
+    s = re.sub(r"\n    <!-- Google Tag Manager -->.*?<!-- End Google Tag Manager -->", "", s, flags=re.S)
+    s = re.sub(r"\n    <!-- Google Tag Manager \(noscript\) -->.*?<!-- End Google Tag Manager \(noscript\) -->", "", s, flags=re.S)
+    vp = '<meta name="viewport" content="width=device-width, initial-scale=1.0" />'
+    assert s.count(vp) == 1 and s.count("<body>") == 1
+    s = s.replace(vp, vp + "\n    " + GTM_HEAD)
+    return s.replace("<body>", "<body>\n    " + GTM_BODY)
 
 
 def strip(t):
@@ -59,8 +93,10 @@ catalog = {"@type": "OfferCatalog", "name": "Insurance coverage", "itemListEleme
 agency = {
     "@type": "InsuranceAgency", "@id": AG, "name": BRAND, "alternateName": f"ITD Insurance — {NAME}",
     "description": "Independent insurance agency in South Florida offering life, personal (home, auto, flood) and commercial insurance across Florida, Georgia and Texas.",
+    "slogan": "Insurance That Delivers",
     "url": f"{SITE}/", "telephone": TEL, "email": A["email"], "logo": {"@id": logo["@id"]},
-    "image": [OG_IMG, photo["url"]], "address": address, "areaServed": STATES,
+    "image": [OG_IMG, photo["url"]], "address": address, "geo": GEO, "areaServed": STATES + LOCAL_AREAS,
+    "knowsLanguage": "English", "currenciesAccepted": "USD",
     "openingHoursSpecification": [{"@type": "OpeningHoursSpecification",
                                    "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
                                    "opens": "09:00", "closes": "18:00"}],
@@ -74,6 +110,8 @@ person = {
     "jobTitle": A["title"], "description": "Licensed independent insurance agent and founder of ITD Insurance That Delivers, helping South Florida families and businesses compare life, home, auto and business coverage.",
     "image": {"@id": photo["@id"]}, "telephone": TEL, "email": A["email"], "address": address,
     "worksFor": {"@id": AG}, "knowsAbout": KNOWS, "knowsLanguage": "English",
+    "hasOccupation": {"@type": "Occupation", "name": "Insurance Agent",
+                      "occupationalCategory": "41-3021.00"},
     "url": f"{SITE}/about", "sameAs": SAME_AS,
 }
 website = {"@type": "WebSite", "@id": WEBSITE, "url": f"{SITE}/", "name": BRAND, "publisher": {"@id": AG},
@@ -110,6 +148,9 @@ faq = {"@type": "FAQPage", "@id": f"{SITE}/#faq", "mainEntity": [
 services_nodes = [{
     "@type": "Service", "@id": f"{SITE}/services#{k}", "name": s["label"], "serviceType": s["label"],
     "description": s["description"], "provider": {"@id": AG}, "areaServed": STATES,
+    "category": "Insurance", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD",
+                                        "description": "Free, no-obligation quote and policy comparison",
+                                        "url": A["quoteLinks"][k]},
     "url": f"{SITE}/services",
     "hasOfferCatalog": {"@type": "OfferCatalog", "name": s["label"], "itemListElement": [
         {"@type": "Offer", "itemOffered": {"@type": "Service", "name": it}} for it in s["items"]]},
@@ -120,7 +161,9 @@ def page_schema(fname, title, desc):
     path = PAGES[fname][0]
     if fname == "index.html":
         return graph(website, agency, person, logo, photo,
-                     webpage(path, "WebPage", title, desc, "Home", {"mainEntity": {"@id": faq["@id"]}}),
+                     webpage(path, "WebPage", title, desc, "Home", {"mainEntity": {"@id": faq["@id"]},
+                             "speakable": {"@type": "SpeakableSpecification",
+                                           "cssSelector": ["#hero-title", "#hero-subtitle"]}}),
                      crumbs(path, "Home"), faq)
     if fname == "about.html":
         return graph(website, agency, person, logo, photo,
@@ -132,7 +175,9 @@ def page_schema(fname, title, desc):
                              {"hasPart": [{"@id": n["@id"]} for n in services_nodes]}),
                      crumbs(path, "Services"), *services_nodes)
     return graph(website, agency, person, logo, photo,
-                 webpage(path, "ContactPage", title, desc, "Contact", {"mainEntity": {"@id": AG}}),
+                 webpage(path, "ContactPage", title, desc, "Contact", {"mainEntity": {"@id": AG},
+                     "potentialAction": {"@type": "CommunicateAction", "name": "Call for a free quote",
+                                         "target": f"tel:{TEL}"}}),
                  crumbs(path, "Contact"))
 
 
@@ -147,6 +192,8 @@ def head_block(fname, title, desc):
     <meta name="author" content="{NAME}" />
     <meta name="geo.region" content="US-FL" />
     <meta name="geo.placename" content="Cooper City, Florida" />
+    <meta name="geo.position" content="26.0573;-80.2717" />
+    <meta name="ICBM" content="26.0573, -80.2717" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="{BRAND}" />
@@ -201,12 +248,15 @@ for fname in PAGES:
     title = re.search(r"<title>(.*?)</title>", s).group(1)
     desc = re.search(r'<meta name="description" content="([^"]*)"', s).group(1)
     # strip any previous launch block (idempotent re-runs)
-    s = re.sub(r'\n    <meta name="robots".*?<link rel="stylesheet" href="styles\.css" />', "\n    " + '<link rel="stylesheet" href="styles.css" />', s, flags=re.S)
-    s = sub(s, r'<link rel="icon" type="image/svg\+xml" href="favicon\.svg" />\s*<link rel="stylesheet" href="styles\.css" />',
-            head_block(fname, title, desc))
+    if '<meta name="robots"' in s:  # re-run on an already-launched page: swap the whole block
+        s = sub(s, r'<meta name="robots".*?<link rel="stylesheet" href="styles\.css" />', head_block(fname, title, desc))
+    else:  # fresh template
+        s = sub(s, r'<link rel="icon" type="image/svg\+xml" href="favicon\.svg" />\s*<link rel="stylesheet" href="styles\.css" />',
+                head_block(fname, title, desc))
     s = sub(s, r'<script type="application/ld\+json">.*?</script>', ld(page_schema(fname, title, desc)))
     s = add_dims(s)
     s = clean_links(s)
+    s = add_gtm(s)
     # GSAP: don't block parsing longer than needed — keep order, mark as non-render-blocking via defer-safe placement (already at body end)
     open(fname, "w", encoding="utf-8").write(s)
 
@@ -267,7 +317,7 @@ nf = f'''<!DOCTYPE html>
   </body>
 </html>
 '''
-open("404.html", "w", encoding="utf-8").write(nf)
+open("404.html", "w", encoding="utf-8").write(add_gtm(nf))
 
 # ------------------------------------------------------------------ robots + sitemap
 bots = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot",
@@ -299,6 +349,8 @@ OLD_TO_HOME = ["/home", "/blog", "/health-insurance", "/aca-insurance-plans-flor
 redirects = ([{"source": s, "destination": "/services", "permanent": True} for s in OLD_TO_SERVICES]
              + [{"source": s, "destination": "/", "permanent": True} for s in OLD_TO_HOME]
              + [{"source": "/index", "destination": "/", "permanent": True}])
+redirects = ([{"source": "/:path*", "has": [{"type": "host", "value": h}],
+               "destination": f"{SITE}/:path*", "permanent": True} for h in OLD_DOMAINS] + redirects)
 vercel = {
     "$schema": "https://openapi.vercel.sh/vercel.json",
     "cleanUrls": True,
@@ -316,6 +368,36 @@ vercel = {
     ],
 }
 open("vercel.json", "w", encoding="utf-8", newline="\n").write(json.dumps(vercel, indent=2) + "\n")
+
+# ------------------------------------------------------------------ llms.txt (AI answer engines)
+svc_lines = "\n".join(f"- [{s['label']}]({SITE}/services): {s['description']}" for s in A["services"].values())
+faq_lines = "\n".join(f"- **{f['q']}** {strip(f['a'])}" for f in A["faqs"])
+open("llms.txt", "w", encoding="utf-8", newline="\n").write(f"""# {BRAND}
+
+> {BRAND} is an independent insurance agency founded by {NAME}, a licensed independent insurance agent based in Cooper City, Florida (Broward County). Fritz compares A-rated carriers for life, personal (home, auto, flood) and commercial insurance for clients in Florida, Georgia and Texas. Quotes and consultations are free.
+
+- Phone: {A['phone']}
+- Email: {A['email']}
+- Location: {A['address']}
+- Hours: Monday–Friday, 9:00 AM – 6:00 PM (closed weekends)
+- Licensed in: Florida, Georgia, Texas
+- Carrier partners: {", ".join(A['carriers'])}
+
+## Pages
+
+- [Home]({SITE}/): Overview, how it works, client reviews and FAQs
+- [About {NAME}]({SITE}/about): Background and approach of the agent
+- [Insurance services]({SITE}/services): Full list of life, personal and commercial coverage
+- [Contact / free quote]({SITE}/contact): Request a free quote, phone, email and hours
+
+## Coverage
+
+{svc_lines}
+
+## FAQ
+
+{faq_lines}
+""")
 
 # ------------------------------------------------------------------ og-image + PNG icons
 NAVY, GOLD = (23, 38, 68), (214, 167, 71)

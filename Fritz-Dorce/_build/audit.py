@@ -41,7 +41,7 @@ for f in PAGES:
     for tag in re.findall(r"<img [^>]*>", h):
         if 'alt="' not in tag: issues.append((f, "img no alt", tag[:70]))
         if "width=" not in tag: issues.append((f, "img no width/height", tag[:70]))
-        src = re.search(r'src="([^"]+)"', tag).group(1)
+        src = re.search(r'src="([^"]+)"', tag).group(1).split("?")[0]
         if not src.startswith("http") and not os.path.exists(src): issues.append((f, "img missing", src))
     for blk in re.findall(r'<script type="application/ld\+json">(.*?)</script>', h, re.S):
         try:
@@ -62,6 +62,9 @@ for f in PAGES:
         if base.endswith(".html") and f != "404.html": issues.append((f, "non-clean internal link", href))
     for m in re.finditer(r'<a [^>]*target="_blank"[^>]*>', h):
         if "noopener" not in m.group(0): issues.append((f, "target=_blank without noopener", m.group(0)[:80]))
+    if h.count("GTM-5JZM9HF5") != 2: issues.append((f, "GTM head+noscript not both present once"))
+    if "insurancethatworksflorida.com" in h: issues.append((f, "old domain reference"))
+    if f != "404.html" and 'href="https://www.insurancethatdelivers.com' not in h: issues.append((f, "canonical not on live domain"))
     for bad in ["Doran", "Grohs", "Chris Young", "Bakersfield", "cta-image-s", "(305)", "healthliving", "lorem"]:
         if bad.lower() in h.lower(): issues.append((f, "leftover text", bad))
     ids = re.findall(r'\sid="([^"]+)"', h)
@@ -71,6 +74,10 @@ for f in PAGES:
 for f in ["robots.txt", "sitemap.xml", "vercel.json", "og-image.jpg", "favicon-32.png", "apple-touch-icon.png", "favicon.svg"]:
     if not os.path.exists(f): issues.append((f, "missing"))
 json.load(open("vercel.json"))
+for f in ["robots.txt", "sitemap.xml", "llms.txt"]:
+    t = open(f, encoding="utf-8").read()
+    if "insurancethatworksflorida.com" in t or "https://www.insurancethatdelivers.com" not in t:
+        issues.append((f, "domain not updated"))
 for js in ["config.js", "app.js"]:
     t = open(js, encoding="utf-8").read()
     for bad in ["Doran", "Chris Young", "(305)", "healthliving"]:
